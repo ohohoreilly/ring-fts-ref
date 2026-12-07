@@ -85,9 +85,10 @@ not excluded, but is unlikely over this many trials.)
 5. Encoding: hash input includes the public root; whole-product rejection (not per field);
    field order j0, bits (bit i = layer i), blocks top to bottom; layer 0..g-1 form block 0.
 6. Counter is 4 bytes big-endian, retried from 0.
-7. **Randomizer**: the paper's signature is "4-byte counter + k+D+1 values" and says nothing
-   about the randomizer, but the verifier needs it to recompute the encoding. In SPHINCS+ it
-   lives in the outer signature. Here `sign` prepends a 16-byte randomizer to the paper-format body.
+7. **Randomizer**: the bottom-key layout in the paper is "4-byte counter + k+D+1 values"; the
+   randomizer is carried with the hypertree (the paper's size table counts "hypertree and
+   randomizer" together). Here, with no hypertree, `sign` prepends a 16-byte randomizer to the
+   paper-format body.
 8. The paper's 32-bit retry value (threshold tau) and the h-bit bottom-key address are
    hypertree-level and not implemented.
 9. Chain address for step t -> t+1 includes t; verifier finishing from position c-e uses steps c-e..c-1.
@@ -97,10 +98,29 @@ not excluded, but is unlikely over this many trials.)
 
 * Verify cost off by one, and top-tree hashing m-1 vs 1020 (above); `ring.py:build_cost`
   (`ring.py:54-57`) shares the m-1 term with the `build` line at `ring_opt.py:100`.
-* Randomizer placement (item 7).
 * "The counter is retried until ... the remaining fields are in range" does not say whether
   ranges are checked per field or on the product; per-field checks would also be unbiased
   but need more bits per attempt; whole-product keeps it to about two attempts at most.
 * Layer 0 nodes need no chain and the bottom layer needs two chains (secret chain and node
   chain); the paper's formula agrees, its prose ("every node value carries one chain") does not
   say so.
+
+## Same-message mauling (strong unforgeability)
+
+Can a third party who sees one signature on `msg` make a *different* valid signature on the same
+`msg`?  The verifier accepts any counter that passes, not only the signer's first, so the third
+party can grind counters.  Each counter gives a fresh uniform target, and the third party can
+only open it if the signature it holds covers that target.
+
+`test_same_message_mauling` checks this on `TINY`.  One signature covers exactly one target, its
+own: fixed-sum depth blocks are incomparable and every route is distinct.  So the only mauled
+signatures are other counters that land on the very same encoding (2 of 1,842 counters there,
+against 792 targets).
+
+At full size that is a collision on the whole target space.  For `ONE_X` one signature covers
+2^-145.9 of it (the coverage count at q=1, matching the paper's "145.9 bits on first use"), and
+the retry rule adds 15.4 bits, so mauling a key's first signature costs about 2^161 hashes.  With
+more signatures on the key, mauling is just forgery and has the paper's bound.  A different
+randomizer is the same thing.  Signatures are noncanonical for the signer (randomizer and counter
+are free), but not for anyone else.
+

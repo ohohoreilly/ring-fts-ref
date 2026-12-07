@@ -205,6 +205,45 @@ class ForgeryCrossCheck(unittest.TestCase):
     def test_shared_m11(self):
         self.run_one(R.TINY, (1, 3, 6), 6, 3)
 
+    def test_same_message_mauling(self):
+        """A third party holding one signature on msg grinds the counter for the same msg and
+        randomizer.  Each other counter gives a fresh uniform target, and the signatures it can
+        assemble are exactly the targets that the one signature covers: mauling is forgery at q=1."""
+        P = R.TINY
+        rng = random.Random(4)
+        sk, pk = R.keygen(P, b'maul')
+        _, pub_seed, root = pk
+        ring = analysis.Ring(P.m, P.D, P.c, P.g, P.E, shared=P.shared)
+        words = [w for w in itertools.product(range(P.c + 1), repeat=P.g) if sum(w) == P.E]
+        targets = [(j0, list(bits), [e for w in ws for e in w])
+                   for j0 in range(P.m) for bits in itertools.product((0, 1), repeat=P.D)
+                   for ws in itertools.product(words, repeat=P.ng)]
+        mauled = tried = 0
+        for _ in range(6):
+            msg, rand = rng.randbytes(8), rng.randbytes(16)
+            sig = R.sign(sk, msg, rand)
+            H = R.Hasher(pub_seed)
+            ctr0 = struct.unpack('>I', sig[16:20])[0]
+            enc0 = R.encode(P, H, root, rand, ctr0, msg)
+            K = revealed(P, enc0, sig)
+            for l in range(P.k):
+                for idx in range(-(-P.m // (1 << l)), 1 << (P.k - l)):
+                    K[('top', l, idx)] = H.T((R.PAD, l, 0, 0, 0))
+            Kc = forge_closure(P, H, K, None)
+            forgeable = {(t[0], tuple(t[1]), tuple(t[2])) for t in targets if try_forge(P, H, root, Kc, t, {})}
+            self.assertEqual(len(forgeable), ring.covered([(R.route(P, enc0[0], enc0[1]), enc0[1], enc0[2])]))
+            for ctr in range(400):
+                enc = R.encode(P, H, root, rand, ctr, msg)
+                if enc is None or ctr == ctr0:
+                    continue
+                tried += 1
+                ok = try_forge(P, H, root, Kc, enc, {})
+                self.assertEqual(ok, (enc[0], tuple(enc[1]), tuple(enc[2])) in forgeable)
+                mauled += ok
+        print(f'\nsame-message mauling on {P}: {mauled}/{tried} other counters gave a valid signature', end=' ')
+        # one signature covers only its own target (fixed-sum depths are incomparable), so the
+        # mauled signatures are other counters that land on the very same encoding
+        self.assertGreater(mauled, 0)
 
 if __name__ == '__main__':
     unittest.main()
