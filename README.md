@@ -1,5 +1,7 @@
 # ring-fts-ref
 
+[![test](https://github.com/ohohoreilly/ring-fts-ref/actions/workflows/test.yml/badge.svg)](https://github.com/ohohoreilly/ring-fts-ref/actions/workflows/test.yml)
+
 Small reference implementation (Python 3, `hashlib` only, ~250 lines) of the **bottom-key
 few-time signature** of Bram Cohen's layered-ring hash-signature paper (`paper/ring-fts.tex` in
 https://github.com/bramcohen/layered-ring-hash-signatures): the ring of
@@ -17,6 +19,14 @@ Run the tests (about 3 s):
 The forgery cross-check imports `ring.py` from the analysis repo,
 https://github.com/bramcohen/layered-ring-hash-signatures, cloned next to this one (or set
 `RING_ANALYSIS_DIR`).  It is skipped if that is not found.
+
+## Test vectors
+
+`vectors/kat.json` holds known-answer vectors for `TINY` and `ONE_X`: seed, message,
+randomizer, public key (`pub_seed`, `root`) and the expected signature. Signing is
+deterministic given the randomizer, so another implementation of the same choices (below)
+should reproduce them byte for byte. `tests/test_vectors.py` checks them; regenerate with
+`python3 -B tools/make_vectors.py > vectors/kat.json`.
 
 ## Parameter sets
 
